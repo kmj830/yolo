@@ -128,8 +128,8 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 
 ## 5. 개인 성찰 (각 2~3문장)
 
-- **이유창 (A):** 이미지 파일을 불러오고 검증하는 기능을 구현하면서 파일의 존재 여부나 손상 여부 등을 미리 확인하는 예외 처리가 중요하다는 것을 배웠다. 또한 신뢰도 슬라이더와 QDoubleSpinBox를 동기화하고, 시그널과 슬롯을 활용해 UI 기능을 연결하는 방법을 익혔다. 메뉴와 툴바, 단축키를 하나의 QAction으로 관리하고 검출 실행 중 버튼을 제어하는 등 PyQt5를 활용한 GUI 프로그램의 전반적인 구조를 경험할 수 있었다.
-- **박근호 (B):** QThread와 시그널로 추론을 분리하면서 GUI가 멈추지 않게 만드는 비동기 구조를 이해하였음. 특히 GUI에 부담이 갈 수 있는 무거운 작업은 더더욱 스레드를 통해 별도의 worker에서 작동시키는 것이 중요하다는걸 깨닫게 되었음. (h, w)를 (w, h)로 바꾸는 좌표 변환과 모델 누락 같은 예외를 계약서 기준으로 처리하면서, 팀 인터페이스를 미리 정해 두는 것이 왜 중요한지 느낌. 
+- **이유창 (A):** 이미지 파일을 불러오고 검증하는 기능을 구현하면서 파일의 존재 여부나 손상 여부 등을 미리 확인하는 예외 처리가 중요하다는 것을 배웠다. 또한 신뢰도 슬라이더와 `QDoubleSpinBox`를 동기화하고, 시그널과 슬롯을 활용해 UI 기능을 연결하는 방법을 익혔다. 메뉴와 툴바, 단축키를 하나의 `QAction`으로 관리하고 검출 실행 중 버튼을 제어하는 등 PyQt5를 활용한 GUI 프로그램의 전반적인 구조를 경험할 수 있었다.
+- **박근호 (B):** `QThread`와 시그널로 추론을 분리하면서 GUI가 멈추지 않게 만드는 비동기 구조를 이해했다. 특히 GUI에 부담이 갈 수 있는 무거운 작업은 더더욱 스레드를 통해 별도의 워커(worker)에서 작동시키는 것이 중요하다는 걸 깨달았다. `(h, w)`를 `(w, h)`로 바꾸는 좌표 변환과 모델 누락 같은 예외를 계약서 기준으로 처리하면서, 팀 인터페이스를 미리 정해 두는 것이 왜 중요한지 느꼈다.
 - **김민중 (C):** 초반에 `models.py`로 입출력 타입과 좌표 기준을 먼저 맞춰 두어서 A·B 파트와 따로 개발하고 합칠 때 큰 충돌 없이 연동할 수 있었다. `QLabel`에 이미지를 넣으면 창 크기가 다시 줄어들지 않는 문제를 `QSizePolicy.Ignored`로 해결하고, 원본 `QPixmap`에 먼저 그려 리사이즈 시 경계 상자 오차를 없앴다. JSON 복원 시 잘못된 형식 검증과 GUI·CLI 요약 일치 여부를 단위 테스트로 검증하면서 예외 처리의 중요성을 체감했다.
 
 ---
@@ -140,10 +140,10 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 - **수업 참고:** GA3018-02 GUI 프로그래밍 강의 자료 (`lec_02` ~ `lec_14`)
 - **테스트 이미지 출처 (`sample_objects.png`):** https://medium.com/data-science/retro-data-science-testing-the-first-versions-of-yolo-799b9c1835d7
 - **AI 사용 범위:**
-  - **이유창 (A):** 
-    1. QSlider와 QDoubleSpinBox의 값 동기화 및 blockSignals()를 활용한 시그널 중복 방지 방식 질의
-    2. unittest를 활용한 이미지 입력 검증 및 UI 기능 테스트 항목 질의
-  - **박근호 (B):** detector.py의 QThread 워커 골격과 단위 테스트 초안 작성 예제 제공 요청 및 적용 방식 논의 (Claude Opus 5.5 활용)
+  - **이유창 (A):**
+    1. `QSlider`와 `QDoubleSpinBox`의 값 동기화 및 `blockSignals()`를 활용한 시그널 중복 방지 방식 질의
+    2. `unittest`를 활용한 이미지 입력 검증 및 UI 기능 테스트 항목 질의
+  - **박근호 (B):** `detector.py`의 `QThread` 워커 골격과 단위 테스트 초안 작성 예제 제공 요청 및 적용 방식 논의 (Claude Opus 5.5 활용)
   - **김민중 (C):**
     1. YOLO11n(`ultralytics`) 추론 결과의 좌표 형식(`xyxy` 원본 픽셀 기준, `orig_shape` `(h, w)` → `(w, h)` 변환) 및 검출 0개 표현 방식 질의
     2. Ultralytics 기본 `yolo` CLI와의 명령어 충돌 해결(`yolo-gui` 분리) 및 `yolo11n.pt` 가중치 관리·자동 다운로드 방지 방식 질의
