@@ -130,7 +130,7 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 
 - **이유창 (A):** *(작성 예정)*
 - **박근호 (B):** *(작성 예정)*
-- **김민중 (C):** *(작성 예정)*
+- **김민중 (C):** 초반에 `models.py`로 입출력 타입과 좌표 기준을 먼저 맞춰 두어서 A·B 파트와 따로 개발하고 합칠 때 큰 충돌 없이 연동할 수 있었다. `QLabel`에 이미지를 넣으면 창 크기가 다시 줄어들지 않는 문제를 `QSizePolicy.Ignored`로 해결하고, 원본 `QPixmap`에 먼저 그려 리사이즈 시 경계 상자 오차를 없앴다. JSON 복원 시 잘못된 형식 검증과 GUI·CLI 요약 일치 여부를 단위 테스트로 검증하면서 예외 처리의 중요성을 체감했다.
 
 ---
 
@@ -139,4 +139,9 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 - **모델 문서 및 가중치:** [Ultralytics YOLO11 Docs](https://docs.ultralytics.com/models/yolo11) (`yolo11n.pt`, AGPL-3.0)
 - **수업 참고:** GA3018-02 GUI 프로그래밍 강의 자료 (`lec_02` ~ `lec_14`)
 - **테스트 이미지 출처 (`sample_objects.png`):** https://medium.com/data-science/retro-data-science-testing-the-first-versions-of-yolo-799b9c1835d7
-- **AI 사용 범위:** *(각자 사용 도구·범위 기록)*
+- **AI 사용 범위:**
+  - **이유창 (A):** *(작성 예정)*
+  - **박근호 (B):** *(작성 예정)*
+  - **김민중 (C):**
+    1. YOLO11n(`ultralytics`) 추론 결과의 좌표 형식(`xyxy` 원본 픽셀 기준, `orig_shape` `(h, w)` → `(w, h)` 변환) 및 검출 0개 표현 방식 질의
+    2. Ultralytics 기본 `yolo` CLI와의 명령어 충돌 해결(`yolo-gui` 분리) 및 `yolo11n.pt` 가중치 관리·자동 다운로드 방지 방식 질의
