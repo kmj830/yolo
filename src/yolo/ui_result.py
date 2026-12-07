@@ -27,7 +27,6 @@ from PyQt5.QtWidgets import (
 
 from yolo.models import (
     EMPTY_DETECTION_TEXT,
-    SUPPORTED_IMAGE_EXTENSIONS,
     DetectionItem,
     DetectionResult,
 )
@@ -128,7 +127,8 @@ def render_annotated_pixmap(
         bg_w = text_width + pad_x * 2
         bg_h = text_height + pad_y * 2
         bg_x = max(0.0, min(x1, canvas.width() - bg_w))
-        bg_y = y1 - bg_h if y1 - bg_h >= 0 else y1
+        raw_y = y1 - bg_h if y1 - bg_h >= 0 else y1
+        bg_y = max(0.0, min(raw_y, canvas.height() - bg_h))
 
         painter.fillRect(QRectF(bg_x, bg_y, bg_w, bg_h), color)
         painter.setPen(QPen(Qt.white))
@@ -182,7 +182,8 @@ class ResultPanel(QWidget):
         self.image_label.setAccessibleName("결과 이미지 영역")
         self.image_label.setAlignment(Qt.AlignCenter)
         self.image_label.setMinimumSize(420, 300)
-        self.image_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        # Ignored 정책을 써야 pixmap 크기 때문에 창을 다시 줄일 수 없는 현상을 막을 수 있다.
+        self.image_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.image_label.setStyleSheet(
             "background-color: #111827; color: #d1d5db; border: 1px solid #374151;"
         )
@@ -319,7 +320,7 @@ class ResultPanel(QWidget):
         for url in mime_data.urls():
             if url.isLocalFile():
                 path = Path(url.toLocalFile())
-                if path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS or path.is_file():
+                if path.is_file():
                     return path
         return None
 
@@ -361,3 +362,123 @@ class ResultPanel(QWidget):
             ),
         }
         self.status_label.setStyleSheet(styles[kind])
+
+
+def _run_standalone_demo() -> int:
+    """A·B 모듈 없이 역할 C(결과 표시·0개 처리·JSON 저장/복원·요약)를 단독 확인한다."""
+    import sys
+    import tempfile
+
+    from PyQt5.QtGui import QImage
+    from PyQt5.QtWidgets import QApplication, QHBoxLayout, QPushButton
+
+    from yolo.logger import record_event
+    from yolo.models import AppException
+    from yolo.storage import load_result, save_result
+    from yolo.summary import format_summary, get_summary
+
+    app = QApplication(sys.argv)
+    demo_dir = Path(tempfile.mkdtemp(prefix="yolo_role_c_demo_"))
+    demo_image = demo_dir / "demo_scene.png"
+
+    image = QImage(800, 500, QImage.Format_RGB32)
+    image.fill(QColor(226, 232, 240))
+    painter = QPainter(image)
+    painter.fillRect(90, 120, 180, 290, QColor(148, 163, 184))
+    painter.fillRect(420, 220, 280, 170, QColor(100, 116, 139))
+    painter.end()
+    image.save(str(demo_image), "PNG")
+
+    window = QWidget()
+    window.setWindowTitle("역할 C 단독 미리보기 — ResultPanel / JSON / 상태 요약")
+    window.resize(860, 660)
+    root = QVBoxLayout(window)
+
+    panel = ResultPanel(window)
+    btn_row = QHBoxLayout()
+
+    btn_orig = QPushButton("원본 보기", window)
+    btn_found = QPushButton("검출 2개", window)
+    btn_empty = QPushButton("검출 0개", window)
+    btn_save = QPushButton("JSON 저장", window)
+    btn_load = QPushButton("JSON 복원", window)
+    btn_summary = QPushButton("상태 요약", window)
+    for btn in (btn_orig, btn_found, btn_empty, btn_save, btn_load, btn_summary):
+        btn_row.addWidget(btn)
+
+    root.addLayout(btn_row)
+    root.addWidget(panel)
+
+    def show_found() -> None:
+        result = DetectionResult(
+            image_path=str(demo_image),
+            image_size=(800, 500),
+            confidence_threshold=0.25,
+            model_name="yolo11n.pt",
+            detections=(
+                DetectionItem(0, "person", 0.93, (90.0, 120.0, 270.0, 410.0)),
+                DetectionItem(2, "car", 0.84, (420.0, 220.0, 700.0, 390.0)),
+            ),
+        )
+        panel.display_result(result)
+        record_event("detect", "success", message="단독 데모 2개 검출", count=result.count, image_path=result.image_path)
+
+    def show_empty() -> None:
+        result = DetectionResult(
+            image_path=str(demo_image),
+            image_size=(800, 500),
+            confidence_threshold=0.95,
+            model_name="yolo11n.pt",
+            detections=(),
+        )
+        panel.display_result(result)
+        record_event("detect", "success", message="단독 데모 0개 검출", count=0, image_path=result.image_path)
+
+    def handle_save() -> None:
+        current = panel.current_result()
+        if current is None:
+            QMessageBox.information(window, "안내", "먼저 검출 결과를 표시해 주세요.")
+            return
+        target = choose_save_json_path(window, demo_dir / "result.json")
+        if target is None:
+            return
+        try:
+            saved = save_result(current, target)
+            record_event("save", "success", message="JSON 저장 완료", count=current.count, output_path=str(saved))
+            QMessageBox.information(window, "저장 완료", f"저장됨: {saved}")
+        except AppException as exc:
+            record_event("save", "error", message=exc.error.message, error_code=exc.error.code, detail=exc.error.detail)
+            QMessageBox.warning(window, "저장 실패", exc.error.message)
+
+    def handle_load() -> None:
+        file_name, _ = QFileDialog.getOpenFileName(
+            window, "저장된 JSON 열기", str(demo_dir), "JSON files (*.json);;All files (*)"
+        )
+        if not file_name:
+            return
+        try:
+            restored = load_result(file_name)
+            panel.display_result(restored)
+            record_event("restore", "success", message="JSON 복원 완료", count=restored.count, image_path=restored.image_path)
+        except AppException as exc:
+            record_event("restore", "error", message=exc.error.message, error_code=exc.error.code, detail=exc.error.detail)
+            QMessageBox.warning(window, "복원 실패", exc.error.message)
+
+    def handle_summary() -> None:
+        QMessageBox.information(window, "상태 요약", format_summary(get_summary()))
+
+    btn_orig.clicked.connect(lambda: panel.show_image_only(str(demo_image)))
+    btn_found.clicked.connect(show_found)
+    btn_empty.clicked.connect(show_empty)
+    btn_save.clicked.connect(handle_save)
+    btn_load.clicked.connect(handle_load)
+    btn_summary.clicked.connect(handle_summary)
+    panel.image_dropped.connect(panel.show_image_only)
+
+    panel.show_image_only(str(demo_image))
+    window.show()
+    return app.exec_()
+
+
+if __name__ == "__main__":
+    raise SystemExit(_run_standalone_demo())
