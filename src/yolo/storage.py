@@ -56,7 +56,7 @@ def save_result(result: DetectionResult, output_path: str | Path) -> Path:
     """
     path = Path(output_path)
     payload = result_to_dict(result)
-    temp_path = path.with_suffix(path.suffix + ".tmp")
+    temp_path = path.with_name(path.name + ".tmp")
 
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,8 +145,9 @@ def _validate_payload(raw: Any) -> DetectionResult:
     if not isinstance(raw, dict):
         raise _invalid_json("JSON 최상위 구조는 객체(dict)여야 합니다.")
 
-    if raw.get("schema_version") != SCHEMA_VERSION:
-        raise _invalid_json(f"지원하지 않는 schema_version입니다: {raw.get('schema_version')!r}")
+    schema_version = raw.get("schema_version")
+    if not _is_int(schema_version) or schema_version != SCHEMA_VERSION:
+        raise _invalid_json(f"지원하지 않는 schema_version입니다: {schema_version!r}")
 
     image_path = raw.get("image_path")
     if not isinstance(image_path, str) or not image_path.strip():
@@ -177,9 +178,14 @@ def _validate_payload(raw: Any) -> DetectionResult:
     if not isinstance(raw_detections, list):
         raise _invalid_json("detections는 리스트여야 합니다.")
 
+    if "count" in raw:
+        raw_count = raw["count"]
+        if not _is_int(raw_count) or raw_count != len(raw_detections):
+            raise _invalid_json("count 값이 detections 길이와 일치하지 않습니다.")
+
     items: list[DetectionItem] = []
     for index, item in enumerate(raw_detections):
-        items.append(_validate_item(item, index))
+        items.append(_validate_item(item, index, width=width, height=height))
 
     return DetectionResult(
         image_path=image_path,
@@ -191,7 +197,7 @@ def _validate_payload(raw: Any) -> DetectionResult:
     )
 
 
-def _validate_item(item: Any, index: int) -> DetectionItem:
+def _validate_item(item: Any, index: int, *, width: int, height: int) -> DetectionItem:
     if not isinstance(item, dict):
         raise _invalid_json(f"detections[{index}]는 객체여야 합니다.")
 
@@ -214,6 +220,8 @@ def _validate_item(item: Any, index: int) -> DetectionItem:
     x1, y1, x2, y2 = (float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
     if x1 >= x2 or y1 >= y2:
         raise _invalid_json(f"detections[{index}].bbox 좌표가 올바르지 않습니다(x1<x2, y1<y2).")
+    if x1 < 0 or y1 < 0 or x2 > width + 1 or y2 > height + 1:
+        raise _invalid_json(f"detections[{index}].bbox 좌표가 이미지 크기를 벗어났습니다.")
 
     return DetectionItem(
         class_id=int(class_id),
