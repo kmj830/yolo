@@ -1,0 +1,140 @@
+# YOLO 객체 검출 도구 (프로젝트 3)
+
+GA3018-02 GUI 프로그래밍 기말 프로젝트 (금오공과대학교 · 담당: Bishal)  
+**PyQt5**와 **YOLO11n (`yolo11n.pt`)**을 이용해 사진 속 객체를 검출하고, 경계 상자·클래스 이름·신뢰도를 표시 및 JSON으로 저장·복원하는 데스크톱 앱입니다.
+
+> **일정 메모**
+> - 진행 보고(디스커션): `2026-12-14(월)`
+> - 발표 및 최종 제출(ZIP 1개): **확인 필요** (안내 PDF 표지 `2026-12-17(목)` / 본문 `2026-12-21(월)`)
+
+---
+
+## 1. 참여자 및 역할 분담
+
+| 역할 | 담당 | 핵심 기능 | 공통 요구사항 · 오류 처리 | 담당 파일 |
+|---|---|---|---|---|
+| **A**<br>이미지와 신뢰도 기준 | **이유창** | • 이미지 파일 선택 및 경로 표시<br>• `0.0 ~ 1.0` 신뢰도 기준(`QSlider` + `QDoubleSpinBox`)<br>• B에게 입력(`DetectionRequest`) 전달 | • `QMainWindow` 골격, 메뉴·툴바·단축키(`QAction` 공유)<br>• 입력 필드 `QLabel(setBuddy)`·`accessibleName`<br>• 실행 중 버튼/액션 비활성화 + `QProgressBar` 상태바<br>• **오류:** 미선택, 손상/비지원 파일, 신뢰도 범위 초과<br>• 시연용 샘플 3종 준비 (`samples/`) | `src/yolo/ui_input.py`<br>`src/yolo/main_window.py` |
+| **B**<br>객체 검출 | **박근호** | • **`QThread`**에서 `YOLO11n (yolo11n.pt)` 추론<br>• 상자 좌표, 클래스 이름, 신뢰도 추출<br>• 결과(`DetectionResult`)·진행률(`int`)·오류 시그널 전달 | • 추론 중 GUI 응답 유지(프리징 방지)<br>• 모델 캐싱, 중복 실행 차단, `requestInterruption()` 중단<br>• **오류:** `yolo11n.pt` 누락(자동 다운로드 차단), 로딩/추론 예외 | `src/yolo/detector.py` |
+| **C**<br>결과 표시와 저장 | **김민중** | • 이미지 위 경계 상자·클래스·신뢰도 표시(리사이즈 비율 유지)<br>• 검출 목록(`QListWidget`) 표시 및 선택 강조<br>• **검출 0개 시 이전 상자 제거 + `"검출 0개"` 표시**<br>• 결과 **JSON 저장 및 재실행 복원** | • **기존 파일 덮어쓰기 확인** (`DontConfirmOverwrite` + `QMessageBox.question`)<br>• **성공/실패 JSONL 로그 기록** (`data/app_log.jsonl`)<br>• **상태 요약 공통 함수** (GUI `"상태 요약"` ↔ `python main.py --summary`)<br>• 이미지 Drag & Drop 수신 | `src/yolo/ui_result.py`<br>`src/yolo/storage.py`<br>`src/yolo/logger.py`<br>`src/yolo/summary.py`<br>`src/yolo/app.py`<br>`main.py` |
+
+- 공통 데이터 계약 파일: `src/yolo/models.py` (이유창 · 박근호 · 김민중 공통 사용)
+
+---
+
+## 2. 데이터 연결 형식 (인터페이스 계약)
+
+모든 공유 타입·오류 코드·상수는 `src/yolo/models.py`에 정의되어 있습니다.
+
+### A → B (입력)
+```python
+@dataclass(frozen=True)
+class DetectionRequest:
+    image_path: str    # 유효성 검사를 통과한 이미지 파일 경로
+    confidence: float  # 0.0 <= confidence <= 1.0
+```
+
+### B → C (결과)
+- 경계 상자 좌표는 **원본 이미지 픽셀 기준 `(x1, y1, x2, y2)`**
+- `image_size`는 **`(width, height)`** (Ultralytics `orig_shape`의 `(h, w)`를 변환)
+- `detections`는 **`confidence` 내림차순** 정렬, 0개이면 `()` (`None` 금지)
+
+```python
+@dataclass(frozen=True)
+class DetectionItem:
+    class_id: int
+    class_name: str
+    confidence: float                        # 0.0 <= confidence <= 1.0
+    bbox: tuple[float, float, float, float]  # (x1, y1, x2, y2)
+
+@dataclass(frozen=True)
+class DetectionResult:
+    image_path: str
+    image_size: tuple[int, int]              # (width, height)
+    confidence_threshold: float
+    model_name: str                          # "yolo11n.pt"
+    detections: tuple[DetectionItem, ...]    # confidence 내림차순, 0개면 ()
+    saved_at: str | None = None
+```
+
+### C → 앱 (JSON 저장 및 복원, `schema_version = 1`)
+```json
+{
+  "schema_version": 1,
+  "saved_at": "2026-12-14T10:30:00",
+  "image_path": "samples/street.jpg",
+  "image_size": [1280, 720],
+  "confidence_threshold": 0.25,
+  "model_name": "yolo11n.pt",
+  "count": 1,
+  "detections": [
+    {
+      "class_id": 0,
+      "class_name": "person",
+      "confidence": 0.92,
+      "bbox": [100.0, 150.0, 260.0, 480.0]
+    }
+  ]
+}
+```
+
+### 오류 전달 방식
+- 공통 오류 객체 `AppError(code, message, detail)` 사용 (`ErrorCode` 상수 참조)
+- **A (`ui_input.py`):** `validation_failed = pyqtSignal(object)` (`AppError`)
+- **B (`detector.py`):** `finished = pyqtSignal(object)` (`DetectionResult`), `progress = pyqtSignal(int)`, `cancelled = pyqtSignal()`, `failed = pyqtSignal(object)` (`AppError`)
+- **C (`storage.py`):** `AppException(error: AppError)` 발생 → GUI에서 `QMessageBox.warning` 안내 + `logger.record_event(..., status="error")` 기록
+
+---
+
+## 3. 설치 및 실행 방법
+
+- **요구 환경:** Python `>=3.14` (`.python-version`: `3.14`), `uv`
+- **주요 의존성:** `PyQt5`, `ultralytics` (`pyproject.toml` 반영 완료)
+- **모델 파일:** `yolo11n.pt`를 프로젝트 루트에 배치 (`.gitignore` 제외 대상)
+
+```bash
+# 1. 환경 동기화
+uv sync
+
+# 2. CLI 상태 요약 확인 (GUI 메뉴 "상태 요약"과 동일 함수 사용)
+uv run python main.py --summary
+
+# 3. GUI 앱 실행 (A/B 모듈 병합 후)
+uv run python main.py
+
+# 4. 모델 없이 Mock 모드로 실행 (A/B 모듈 병합 후)
+uv run python main.py --mock
+
+# 5. 단위 테스트 실행
+QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
+```
+
+---
+
+## 4. 검증 및 오류 처리 결과
+
+필수 검증 항목: 정상 동작 1건, 오류 2건, 복원 1건 (+ 프로젝트 3 특화: 검출 0개 처리)
+
+| 유형 | 상황 | 기대 결과 | 실제 결과 | 담당 |
+|---|---|---|---|---|
+| 정상 동작 | 일반 샘플 이미지 로드 후 신뢰도 `0.25`로 검출 실행 | 경계 상자·클래스·신뢰도 및 목록 표시, 성공 로그 기록 | *(통합 테스트 예정)* | 박근호 |
+| 오류 1 | 손상된 이미지 파일(또는 비지원 파일) 열기 시도 | 오류 사유 안내, 기존 미리보기 유지, 실패 로그 기록 | *(통합 테스트 예정)* | 이유창 |
+| 오류 2 | `yolo11n.pt` 모델 파일 누락 상태에서 검출 실행 | 자동 다운로드 없이 오류 시그널 전달, 실패 로그 기록 | *(통합 테스트 예정)* | 박근호 |
+| 복원 | 검출 결과를 JSON으로 저장 → 앱 재실행 후 JSON 열기 | 원본 이미지, 신뢰도 기준, 상자·목록이 동일하게 복원됨 | *(단위 테스트 통과 / 통합 시연 예정)* | 김민중 |
+| 특화 검증 | 검출 결과가 0개인 경우 | 이전 경계 상자를 지우고 화면에 `"검출 0개"` 표시 | *(단위 테스트 통과 / 통합 시연 예정)* | 김민중 |
+| 요약 일치 | GUI 메뉴 `"상태 요약"`과 `python main.py --summary` 비교 | 두 출력의 요약 개수가 동일함 | *(단위 테스트 통과 / 통합 시연 예정)* | 김민중 |
+
+---
+
+## 5. 개인 성찰 (각 2~3문장)
+
+- **이유창 (A):** *(작성 예정)*
+- **박근호 (B):** *(작성 예정)*
+- **김민중 (C):** *(작성 예정)*
+
+---
+
+## 6. 외부 자료 출처 및 AI 사용 범위
+
+- **모델 문서:** [Ultralytics YOLO11 Docs](https://docs.ultralytics.com/models/yolo11)
+- **수업 참고:** GA3018-02 GUI 프로그래밍 강의 자료 (`lec_02` ~ `lec_14`)
+- **AI 사용 범위:** *(구현 완료 후 각자 사용 도구·범위 기록)*

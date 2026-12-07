@@ -7,4 +7,44 @@ wheels/
 *.egg-info
 
 # Virtual environments
-.venv
+.venv/
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Local-only notes & agent/skill files (never push to GitHub)
+local/
+skills/
+.claude/
+.gemini/
+.cursor/
+.codex/
+AGENTS.md
+CLAUDE.md
+
+# Runtime logs, outputs, model weights, submission archives
+data/
+logs/
+runs/
+*.log
+*.pt
+*.onnx
+*.zip
+
+# Course materials (copyright / personal names / large binaries)
+docs/*.pdf
