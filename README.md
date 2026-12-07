@@ -138,3 +138,4 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 - **모델 문서 및 가중치:** [Ultralytics YOLO11 Docs](https://docs.ultralytics.com/models/yolo11) (`yolo11n.pt`, AGPL-3.0)
 - **수업 참고:** GA3018-02 GUI 프로그래밍 강의 자료 (`lec_02` ~ `lec_14`)
 - **AI 사용 범위:** *(구현 완료 후 각자 사용 도구·범위 기록)*
+- ** 테스트 이미지 sample_objects.png 출처: https://medium.com/data-science/retro-data-science-testing-the-first-versions-of-yolo-799b9c1835d7
