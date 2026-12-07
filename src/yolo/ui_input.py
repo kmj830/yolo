@@ -74,6 +74,7 @@ class InputPanel(QWidget):
         self.open_button = QPushButton("이미지 열기", image_group)
         self.open_button.setObjectName("open_image_button")
         self.open_button.setAccessibleName("이미지 열기 버튼")
+
         open_label = QLabel("파일 선택:", image_group)
         open_label.setBuddy(self.open_button)
 
@@ -90,7 +91,10 @@ class InputPanel(QWidget):
 
         slider_label = QLabel("신뢰도 슬라이더:", confidence_group)
 
-        self.confidence_slider = QSlider(Qt.Horizontal, confidence_group)
+        self.confidence_slider = QSlider(
+            Qt.Horizontal,
+            confidence_group,
+        )
         self.confidence_slider.setRange(0, 100)
         self.confidence_slider.setValue(
             int(DEFAULT_CONFIDENCE * 100)
@@ -103,7 +107,8 @@ class InputPanel(QWidget):
 
         self.confidence_spinbox = QDoubleSpinBox(confidence_group)
         self.confidence_spinbox.setRange(
-            MIN_CONFIDENCE, MAX_CONFIDENCE
+            MIN_CONFIDENCE,
+            MAX_CONFIDENCE,
         )
         self.confidence_spinbox.setSingleStep(0.05)
         self.confidence_spinbox.setDecimals(2)
@@ -142,11 +147,17 @@ class InputPanel(QWidget):
         main_layout.addLayout(button_layout)
 
         # 4. 현재 작업 상태
-        self.status_label = QLabel("이미지를 선택해 주세요.", self)
+        self.status_label = QLabel(
+            "이미지를 선택해 주세요.",
+            self,
+        )
         self.status_label.setObjectName("input_status_label")
         self.status_label.setAccessibleName("입력 작업 상태")
 
         main_layout.addWidget(self.status_label)
+
+        # 남는 공간을 아래쪽에 배치
+        main_layout.addStretch()
 
         # 초기 상태: 취소 버튼 비활성화
         self.cancel_button.setEnabled(False)
@@ -154,7 +165,9 @@ class InputPanel(QWidget):
         # 5. 시그널과 슬롯 연결
         self.open_button.clicked.connect(self.open_image_dialog)
         self.run_button.clicked.connect(self.trigger_run)
-        self.cancel_button.clicked.connect(self.cancel_requested.emit)
+        self.cancel_button.clicked.connect(
+            self.cancel_requested.emit
+        )
 
         self.confidence_slider.valueChanged.connect(
             self._on_slider_changed
@@ -184,10 +197,8 @@ class InputPanel(QWidget):
     def load_image(self, path: str) -> bool:
         """이미지를 검증한 후 정상적인 이미지라면 선택 상태를 갱신한다."""
 
-        image = Path(path).expanduser()
-
-        # 1. 파일 존재 여부 확인
-        if not path or not image.is_file():
+        # 1. 빈 경로를 먼저 검사
+        if not path:
             self._emit_error(
                 ErrorCode.IMAGE_NOT_FOUND,
                 "이미지 파일을 찾을 수 없습니다.",
@@ -195,7 +206,18 @@ class InputPanel(QWidget):
             )
             return False
 
-        # 2. 이미지 확장자 확인
+        image = Path(path).expanduser()
+
+        # 2. 파일 존재 여부 확인
+        if not image.is_file():
+            self._emit_error(
+                ErrorCode.IMAGE_NOT_FOUND,
+                "이미지 파일을 찾을 수 없습니다.",
+                str(path),
+            )
+            return False
+
+        # 3. 이미지 확장자 확인
         if image.suffix.lower() not in SUPPORTED_IMAGE_EXTENSIONS:
             self._emit_error(
                 ErrorCode.UNSUPPORTED_IMAGE_FORMAT,
@@ -204,7 +226,7 @@ class InputPanel(QWidget):
             )
             return False
 
-        # 3. 실제 이미지 파일인지 확인
+        # 4. 실제 이미지 파일인지 확인
         pixmap = QPixmap(str(image))
 
         if pixmap.isNull():
@@ -220,7 +242,9 @@ class InputPanel(QWidget):
 
         self.image_path = resolved_path
         self.path_edit.setText(resolved_path)
-        self.status_label.setText("이미지가 정상적으로 선택되었습니다.")
+        self.status_label.setText(
+            "이미지가 정상적으로 선택되었습니다."
+        )
 
         self.image_selected.emit(resolved_path)
 
@@ -229,7 +253,10 @@ class InputPanel(QWidget):
     def set_confidence(self, value: float) -> None:
         """슬라이더와 숫자 입력창의 값을 동기화한다."""
 
-        if math.isnan(value) or not MIN_CONFIDENCE <= value <= MAX_CONFIDENCE:
+        if (
+            not math.isfinite(value)
+            or not MIN_CONFIDENCE <= value <= MAX_CONFIDENCE
+        ):
             self._emit_error(
                 ErrorCode.INVALID_CONFIDENCE,
                 "신뢰도는 0.00부터 1.00 사이로 설정해야 합니다.",
@@ -271,7 +298,7 @@ class InputPanel(QWidget):
         confidence = self.get_confidence()
 
         if (
-            math.isnan(confidence)
+            not math.isfinite(confidence)
             or not MIN_CONFIDENCE <= confidence <= MAX_CONFIDENCE
         ):
             self._emit_error(

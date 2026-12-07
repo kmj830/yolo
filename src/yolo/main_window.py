@@ -24,6 +24,7 @@ from yolo.models import (
     DEFAULT_MODEL_NAME,
     DEFAULT_LOG_PATH,
     AppException,
+    ErrorCode,
 )
 from yolo.ui_input import InputPanel
 from yolo.ui_result import ResultPanel, choose_save_json_path
@@ -43,7 +44,6 @@ class MainWindow(QMainWindow):
         use_mock: bool = False,
         parent: QWidget | None = None,
     ) -> None:
-
         super().__init__(parent)
 
         self.model_path = model_path
@@ -98,14 +98,22 @@ class MainWindow(QMainWindow):
         # 결과 저장
         self.save_action = QAction("결과 저장", self)
         self.save_action.setShortcut(QKeySequence.Save)
-        self.save_action.setStatusTip("검출 결과를 JSON 파일로 저장합니다.")
-        self.save_action.triggered.connect(self.save_detection_result)
+        self.save_action.setStatusTip(
+            "검출 결과를 JSON 파일로 저장합니다."
+        )
+        self.save_action.triggered.connect(
+            self.save_detection_result
+        )
 
         # 결과 복원
         self.restore_action = QAction("결과 복원", self)
         self.restore_action.setShortcut("Ctrl+L")
-        self.restore_action.setStatusTip("저장된 JSON 결과를 불러옵니다.")
-        self.restore_action.triggered.connect(self.restore_detection_result)
+        self.restore_action.setStatusTip(
+            "저장된 JSON 결과를 불러옵니다."
+        )
+        self.restore_action.triggered.connect(
+            self.restore_detection_result
+        )
 
         # 프로그램 종료
         self.quit_action = QAction("종료", self)
@@ -116,21 +124,33 @@ class MainWindow(QMainWindow):
         # 검출 시작
         self.run_action = QAction("검출 시작", self)
         self.run_action.setShortcut("Ctrl+R")
-        self.run_action.setStatusTip("선택한 이미지의 객체 검출을 시작합니다.")
-        self.run_action.triggered.connect(self.input_panel.trigger_run)
+        self.run_action.setStatusTip(
+            "선택한 이미지의 객체 검출을 시작합니다."
+        )
+        self.run_action.triggered.connect(
+            self.input_panel.trigger_run
+        )
 
         # 검출 중단
         self.cancel_action = QAction("검출 중단", self)
         self.cancel_action.setShortcut(Qt.Key_Escape)
-        self.cancel_action.setStatusTip("실행 중인 검출을 중단합니다.")
-        self.cancel_action.triggered.connect(self.cancel_detection)
-        self.cancel_action.setEnabled(False)
+        self.cancel_action.setStatusTip(
+            "실행 중인 검출을 중단합니다."
+        )
+        self.cancel_action.triggered.connect(
+            self.cancel_detection
+        )
 
         # 상태 요약
         self.summary_action = QAction("상태 요약", self)
         self.summary_action.setShortcut("Ctrl+I")
-        self.summary_action.setStatusTip("프로그램 실행 및 검출 기록을 확인합니다.")
+        self.summary_action.setStatusTip(
+            "프로그램 실행 및 검출 기록을 확인합니다."
+        )
         self.summary_action.triggered.connect(self.show_summary)
+
+        # 초기 상태
+        self._set_busy_ui(False)
 
     def create_toolbar(self) -> None:
         """툴바를 생성한다."""
@@ -146,6 +166,8 @@ class MainWindow(QMainWindow):
         self.toolbar.addSeparator()
         self.toolbar.addAction(self.run_action)
         self.toolbar.addAction(self.cancel_action)
+        self.toolbar.addSeparator()
+        self.toolbar.addAction(self.summary_action)
 
     def create_menu(self) -> None:
         """메뉴바를 생성한다."""
@@ -184,16 +206,21 @@ class MainWindow(QMainWindow):
 
         self.count_status_label = QLabel("검출: -", self)
 
-        self.statusBar().showMessage("프로그램이 준비되었습니다.", 3000)
+        self.statusBar().showMessage(
+            "프로그램이 준비되었습니다.",
+            3000,
+        )
         self.statusBar().addWidget(self.progress_bar)
-        self.statusBar().addPermanentWidget(self.count_status_label)
+        self.statusBar().addPermanentWidget(
+            self.count_status_label
+        )
 
     def connect_signals(self) -> None:
         """입력 패널, 결과 패널, 검출 컨트롤러의 시그널을 연결한다."""
 
         # A 입력 패널 -> C 결과 패널
         self.input_panel.image_selected.connect(
-            self.result_panel.show_image_only
+            self.on_image_selected
         )
 
         # C 결과 패널 -> A 입력 패널
@@ -213,41 +240,80 @@ class MainWindow(QMainWindow):
         )
 
         # B 검출 컨트롤러 -> GUI
-        self.detector.started.connect(self.on_detection_started)
-        self.detector.progress.connect(self.progress_bar.setValue)
+        self.detector.started.connect(
+            self.on_detection_started
+        )
+        self.detector.progress.connect(
+            self.progress_bar.setValue
+        )
         self.detector.status_message.connect(
             self.statusBar().showMessage
         )
-        self.detector.finished.connect(self.on_detection_finished)
-        self.detector.cancelled.connect(self.on_detection_cancelled)
-        self.detector.failed.connect(self.on_detection_failed)
+        self.detector.finished.connect(
+            self.on_detection_finished
+        )
+        self.detector.cancelled.connect(
+            self.on_detection_cancelled
+        )
+        self.detector.failed.connect(
+            self.on_detection_failed
+        )
+
+    def _set_busy_ui(self, busy: bool) -> None:
+        """검출 중 UI 활성화 상태를 한곳에서 관리한다."""
+
+        self.input_panel.set_busy(busy)
+
+        self.open_action.setEnabled(not busy)
+        self.save_action.setEnabled(not busy)
+        self.restore_action.setEnabled(not busy)
+
+        self.run_action.setEnabled(not busy)
+        self.cancel_action.setEnabled(busy)
+
+        # 검출 중에는 결과 패널로 파일을 드롭할 수 없다.
+        self.result_panel.setAcceptDrops(not busy)
+
+    def on_image_selected(self, image_path: str) -> None:
+        """새 이미지 선택 시 결과 화면과 상태바를 초기화한다."""
+
+        self.result_panel.show_image_only(image_path)
+
+        self.count_status_label.setText("검출: -")
+        self.progress_bar.setValue(0)
 
     def start_detection(self, request: object) -> None:
         """입력 패널에서 전달된 검출 요청을 실행한다."""
 
-        self.input_panel.set_busy(True)
-        self.run_action.setEnabled(False)
-        self.cancel_action.setEnabled(True)
+        self._set_busy_ui(True)
 
         self.progress_bar.setValue(0)
         self.statusBar().showMessage("검출을 시작합니다.")
 
-        self.detector.start(request)
+        # 검출 시작 실패 시 UI 잠금 해제
+        started = self.detector.start(request)
+
+        if not started:
+            self._set_busy_ui(False)
+            self.statusBar().showMessage(
+                "검출을 시작하지 못했습니다.",
+                3000,
+            )
 
     def cancel_detection(self) -> None:
         """실행 중인 검출 작업을 취소한다."""
 
         if self.detector.is_running():
             self.detector.cancel()
-            self.statusBar().showMessage("검출 취소를 요청했습니다.", 3000)
+            self.statusBar().showMessage(
+                "검출 취소를 요청했습니다.",
+                3000,
+            )
 
     def on_detection_started(self) -> None:
         """검출 시작 시 호출된다."""
 
-        self.input_panel.set_busy(True)
-        self.run_action.setEnabled(False)
-        self.cancel_action.setEnabled(True)
-
+        self._set_busy_ui(True)
         self.statusBar().showMessage("검출 중...")
 
     def on_detection_finished(self, result) -> None:
@@ -261,11 +327,12 @@ class MainWindow(QMainWindow):
 
         self.progress_bar.setValue(100)
 
-        self.input_panel.set_busy(False)
-        self.run_action.setEnabled(True)
-        self.cancel_action.setEnabled(False)
+        self._set_busy_ui(False)
 
-        self.statusBar().showMessage("검출이 완료되었습니다.", 3000)
+        self.statusBar().showMessage(
+            "검출이 완료되었습니다.",
+            3000,
+        )
 
         self._record(
             "detect",
@@ -280,26 +347,32 @@ class MainWindow(QMainWindow):
     def on_detection_cancelled(self) -> None:
         """검출 취소 완료 시 호출된다."""
 
-        self.input_panel.set_busy(False)
-        self.run_action.setEnabled(True)
-        self.cancel_action.setEnabled(False)
+        self._set_busy_ui(False)
 
-        self.statusBar().showMessage("검출이 취소되었습니다.", 3000)
+        self.statusBar().showMessage(
+            "검출이 취소되었습니다.",
+            3000,
+        )
 
         self._check_close_pending()
 
     def on_detection_failed(self, error) -> None:
         """검출 중 오류가 발생했을 때 호출된다."""
 
-        self.input_panel.set_busy(False)
-        self.run_action.setEnabled(True)
-        self.cancel_action.setEnabled(False)
+        # 이미 실행 중인 작업이 있다는 오류라면
+        # 기존 작업의 UI 잠금을 유지한다.
+        if error.code == ErrorCode.DETECTION_ALREADY_RUNNING:
+            return
 
-        QMessageBox.warning(
-            self,
-            "검출 오류",
-            error.message,
-        )
+        self._set_busy_ui(False)
+
+        # 창 종료 대기 중에는 오류 메시지 창을 표시하지 않는다.
+        if not self.close_pending:
+            QMessageBox.warning(
+                self,
+                "검출 오류",
+                error.message,
+            )
 
         self._record(
             "detect",
@@ -309,12 +382,15 @@ class MainWindow(QMainWindow):
             detail=error.detail,
         )
 
-        self.statusBar().showMessage("검출에 실패했습니다.", 3000)
+        self.statusBar().showMessage(
+            "검출에 실패했습니다.",
+            3000,
+        )
 
         self._check_close_pending()
 
     def show_validation_error(self, error) -> None:
-        """입력 검증 오류를 사용자에게 표시한다."""
+        """입력 검증 오류를 사용자에게 표시하고 로그에 기록한다."""
 
         QMessageBox.warning(
             self,
@@ -322,7 +398,27 @@ class MainWindow(QMainWindow):
             error.message,
         )
 
-        self.statusBar().showMessage(error.message, 3000)
+        self.statusBar().showMessage(
+            error.message,
+            3000,
+        )
+
+        # 검출 요청 관련 오류와 이미지 열기 오류를 구분한다.
+        if error.code in (
+            ErrorCode.NO_IMAGE_SELECTED,
+            ErrorCode.INVALID_CONFIDENCE,
+        ):
+            action = "detect"
+        else:
+            action = "open_image"
+
+        self._record(
+            action,
+            "error",
+            error.message,
+            error_code=error.code,
+            detail=error.detail,
+        )
 
     def save_detection_result(self) -> None:
         """현재 검출 결과를 JSON 파일로 저장한다."""
@@ -394,7 +490,9 @@ class MainWindow(QMainWindow):
             restored = load_result(file_name)
 
             # 이미지 경로와 신뢰도 복원
-            if not self.input_panel.load_image(restored.image_path):
+            if not self.input_panel.load_image(
+                restored.image_path
+            ):
                 return
 
             self.input_panel.set_confidence(
@@ -461,10 +559,10 @@ class MainWindow(QMainWindow):
         """실행 이벤트를 로그에 기록한다."""
 
         record_event(
-            self.log_path,
             action,
             status,
-            message,
+            message=message,
+            log_path=self.log_path,
             **kwargs,
         )
 
@@ -477,6 +575,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
 
+        # 실행 중인 작업이 없다면 스레드 자원을 정리한다.
+        self.detector.shutdown()
         event.accept()
 
     def _check_close_pending(self) -> None:
@@ -484,4 +584,5 @@ class MainWindow(QMainWindow):
 
         if self.close_pending and not self.detector.is_running():
             self.close_pending = False
+            self.detector.shutdown()
             self.close()
