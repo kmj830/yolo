@@ -267,7 +267,7 @@ class DetectionWorker(QThread):
 # 공개 컨트롤러
 # ---------------------------------------------------------------------------
 class DetectorController(QObject):
-    """GUI 쪽에서 사용하는 검출 창구 (CONTRACT.md §4 B)."""
+    """GUI 쪽에서 사용하는 검출 창구."""
 
     started = pyqtSignal()
     progress = pyqtSignal(int)
