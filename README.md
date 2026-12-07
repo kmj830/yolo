@@ -89,7 +89,7 @@ class DetectionResult:
 
 - **요구 환경:** Python `>=3.14` (`.python-version`: `3.14`), `uv`
 - **주요 의존성:** `PyQt5`, `ultralytics` (`pyproject.toml` 반영 완료)
-- **모델 파일:** `yolo11n.pt`를 프로젝트 루트에 배치 (`.gitignore` 제외 대상)
+- **모델 파일:** `yolo11n.pt` (5.4MB, 프로젝트 루트에 포함됨 · 모델 누락 오류 시연 시 `--model missing.pt` 사용)
 
 ```bash
 # 1. 환경 동기화
@@ -135,6 +135,6 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 
 ## 6. 외부 자료 출처 및 AI 사용 범위
 
-- **모델 문서:** [Ultralytics YOLO11 Docs](https://docs.ultralytics.com/models/yolo11)
+- **모델 문서 및 가중치:** [Ultralytics YOLO11 Docs](https://docs.ultralytics.com/models/yolo11) (`yolo11n.pt`, AGPL-3.0)
 - **수업 참고:** GA3018-02 GUI 프로그래밍 강의 자료 (`lec_02` ~ `lec_14`)
 - **AI 사용 범위:** *(구현 완료 후 각자 사용 도구·범위 기록)*

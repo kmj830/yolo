@@ -43,6 +43,7 @@ logs/
 runs/
 *.log
 *.pt
+!/yolo11n.pt
 *.onnx
 *.zip
 
