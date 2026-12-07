@@ -202,7 +202,12 @@ class MainWindow(QMainWindow):
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        self.progress_bar.setMaximumWidth(200)
+        self.progress_bar.setFixedSize(180, 16)
+        self.progress_bar.setStyleSheet(
+            "QProgressBar { border: 1px solid #cbd5e1; border-radius: 4px;"
+            " background: #f1f5f9; text-align: center; color: #0f172a; font-size: 11px; }"
+            "QProgressBar::chunk { background: #93c5fd; border-radius: 3px; }"
+        )
 
         self.count_status_label = QLabel("검출: -", self)
 
@@ -210,7 +215,7 @@ class MainWindow(QMainWindow):
             "프로그램이 준비되었습니다.",
             3000,
         )
-        self.statusBar().addWidget(self.progress_bar)
+        self.statusBar().addPermanentWidget(self.progress_bar)
         self.statusBar().addPermanentWidget(
             self.count_status_label
         )

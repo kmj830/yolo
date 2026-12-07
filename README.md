@@ -98,13 +98,13 @@ uv sync
 # 2. CLI 상태 요약 확인 (GUI 메뉴 "상태 요약"과 동일 함수 사용)
 uv run python main.py --summary
 
-# 3. GUI 앱 실행 (A/B 모듈 병합 후)
+# 3. GUI 앱 실행
 uv run python main.py
 
-# 4. 모델 없이 Mock 모드로 실행 (A/B 모듈 병합 후)
+# 4. 모델 없이 Mock 모드로 실행
 uv run python main.py --mock
 
-# 5. 단위 테스트 실행
+# 5. 단위 테스트 실행 (총 36개: A 11 + B 14 + C 11)
 QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 ```
 
@@ -112,16 +112,17 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 
 ## 4. 검증 및 오류 처리 결과
 
-필수 검증 항목: 정상 동작 1건, 오류 2건, 복원 1건 (+ 프로젝트 3 특화: 검출 0개 처리)
+필수 검증 항목: 정상 동작 1건, 오류 2건, 복원 1건 (+ 프로젝트 3 특화: 검출 0개 처리)  
+*(자동 단위 테스트 `36/36` 통과 + macOS PyQt5 통합 GUI 시연 확인 · `2026-12-07`)*
 
 | 유형 | 상황 | 기대 결과 | 실제 결과 | 담당 |
 |---|---|---|---|---|
-| 정상 동작 | 일반 샘플 이미지 로드 후 신뢰도 `0.25`로 검출 실행 | 경계 상자·클래스·신뢰도 및 목록 표시, 성공 로그 기록 | *(통합 테스트 예정)* | 박근호 |
-| 오류 1 | 손상된 이미지 파일(또는 비지원 파일) 열기 시도 | 오류 사유 안내, 기존 미리보기 유지, 실패 로그 기록 | *(통합 테스트 예정)* | 이유창 |
-| 오류 2 | `yolo11n.pt` 모델 파일 누락 상태에서 검출 실행 | 자동 다운로드 없이 오류 시그널 전달, 실패 로그 기록 | *(통합 테스트 예정)* | 박근호 |
-| 복원 | 검출 결과를 JSON으로 저장 → 앱 재실행 후 JSON 열기 | 원본 이미지, 신뢰도 기준, 상자·목록이 동일하게 복원됨 | *(단위 테스트 통과 / 통합 시연 예정)* | 김민중 |
-| 특화 검증 | 검출 결과가 0개인 경우 | 이전 경계 상자를 지우고 화면에 `"검출 0개"` 표시 | *(단위 테스트 통과 / 통합 시연 예정)* | 김민중 |
-| 요약 일치 | GUI 메뉴 `"상태 요약"`과 `python main.py --summary` 비교 | 두 출력의 요약 개수가 동일함 | *(단위 테스트 통과 / 통합 시연 예정)* | 김민중 |
+| 정상 동작 | `samples/sample_objects.png` 로드 후 신뢰도 `0.25`로 검출 실행 | 경계 상자·클래스·신뢰도 및 목록 표시, 성공 로그 기록 | **통과** — 17개 검출(`car 0.91` 등), 추론 중 UI·드롭 잠금 및 진행률 표시, `detect/success` 기록 (`0.75` 재검출 시 6개 필터링) | 박근호 |
+| 오류 1 | 손상된 이미지 파일(`samples/sample_corrupted.jpg`) 열기 시도 | 오류 사유 안내, 기존 미리보기 유지, 실패 로그 기록 | **통과** — `CORRUPTED_IMAGE` 경고창 표시, 기존 `sample_objects.png` 유지, `open_image/error` 기록 | 이유창 |
+| 오류 2 | `yolo11n.pt` 모델 파일 누락(`--model missing.pt`) 상태에서 검출 실행 | 자동 다운로드 없이 오류 시그널 전달, 실패 로그 기록 | **통과** — `MODEL_NOT_FOUND` 경고창 표시(자동 다운로드 없음), `detect/error` 기록 | 박근호 |
+| 복원 | 검출 결과를 JSON으로 저장 → 복원 실행(`Ctrl+L`) | 원본 이미지, 신뢰도 기준, 상자·목록이 동일하게 복원됨 | **통과** — JSON 저장(`3,312B`) 후 17개 상자·목록·신뢰도 `0.25`·상태바(`검출 17개`) 동일 복원, `save`/`restore` 기록 | 김민중 |
+| 특화 검증 | 검출 결과가 0개인 이미지(`samples/sample_empty.png`) 검출 | 이전 경계 상자를 지우고 화면에 `"검출 0개"` 표시 | **통과** — 이전 17개 상자·목록 완전 제거, 상단 주황 배너 및 상태바 `"검출 0개"` 표시 | 김민중 |
+| 요약 일치 | GUI 메뉴 `"상태 요약"`과 `python main.py --summary` 비교 | 두 출력의 요약 개수가 동일함 | **통과** — 두 출력 문자열 완전 일치 (전체 9건 · 검출 성공 4/실패 2 · 누적 40개 · 저장 1 · 복원 1 · 오류 3) | 김민중 |
 
 ---
 
@@ -137,5 +138,5 @@ QT_QPA_PLATFORM=offscreen uv run python -m unittest discover -s tests -v
 
 - **모델 문서 및 가중치:** [Ultralytics YOLO11 Docs](https://docs.ultralytics.com/models/yolo11) (`yolo11n.pt`, AGPL-3.0)
 - **수업 참고:** GA3018-02 GUI 프로그래밍 강의 자료 (`lec_02` ~ `lec_14`)
-- **AI 사용 범위:** *(구현 완료 후 각자 사용 도구·범위 기록)*
-- ** 테스트 이미지 sample_objects.png 출처: https://medium.com/data-science/retro-data-science-testing-the-first-versions-of-yolo-799b9c1835d7
+- **테스트 이미지 출처 (`sample_objects.png`):** https://medium.com/data-science/retro-data-science-testing-the-first-versions-of-yolo-799b9c1835d7
+- **AI 사용 범위:** *(각자 사용 도구·범위 기록)*
